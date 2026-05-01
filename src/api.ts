@@ -17,11 +17,11 @@ function saveTokens(tokens: any) {
   writeFileSync(TOKENS_PATH, JSON.stringify(tokens, null, 2))
 }
 
-const oauth2Client = new google.auth.OAuth2(
-  env.GOOGLE_OAUTH_CLIENT_ID,
-  env.GOOGLE_OAUTH_CLIENT_SECRET,
-  `http://localhost:${env.SERVER_PORT}`,
-)
+const oauth2Client = new google.auth.OAuth2({
+  clientId: env.GOOGLE_OAUTH_CLIENT_ID,
+  clientSecret: env.GOOGLE_OAUTH_CLIENT_SECRET,
+  redirectUri: `http://localhost:${env.SERVER_PORT}`,
+})
 
 // Restore tokens on load
 const savedTokens = loadTokens()
