@@ -1,81 +1,5 @@
-import { google } from 'googleapis'
-import { writeFileSync, readFileSync, mkdirSync, createReadStream } from 'fs'
-import { env } from './env'
-
-mkdirSync('res', { recursive: true })
-const TOKENS_PATH = 'res/google-oauth-token.json'
-
-function loadTokens() {
-  try {
-    return JSON.parse(readFileSync(TOKENS_PATH, 'utf8'))
-  } catch {
-    return undefined
-  }
-}
-
-function saveTokens(tokens: any) {
-  writeFileSync(TOKENS_PATH, JSON.stringify(tokens, null, 2))
-}
-
-const oauth2Client = new google.auth.OAuth2({
-  clientId: env.GOOGLE_OAUTH_CLIENT_ID,
-  clientSecret: env.GOOGLE_OAUTH_CLIENT_SECRET,
-  redirectUri: `http://localhost:${env.SERVER_PORT}`,
-})
-
-const youtube = google.youtube({ version: 'v3', auth: oauth2Client })
-
-// Restore tokens on load
-const savedTokens = loadTokens()
-if (savedTokens) {
-  oauth2Client.setCredentials(savedTokens)
-}
-
-async function ensureAuthenticate(): Promise<void> {
-  const credentials = oauth2Client.credentials
-  const isExpired = credentials.expiry_date && credentials.expiry_date < Date.now()
-  if (!credentials.access_token || isExpired) {
-    await authenticate()
-  }
-}
-
-export async function authenticate(): Promise<void> {
-  const url = oauth2Client.generateAuthUrl({
-    access_type: 'offline',
-    scope: [
-      'https://www.googleapis.com/auth/youtube',
-      'https://www.googleapis.com/auth/youtube.force-ssl',
-    ],
-  })
-  console.log('Open this URL in your browser:', url)
-  const code = await new Promise<string>(resolve => {
-    const server = require('http').createServer((req: any, res: any) => {
-      const url = new URL(req.url!, `http://localhost:${env.SERVER_PORT}`)
-      const code = url.searchParams.get('code')
-      res.writeHead(200, { 'Content-Type': 'text/html' })
-      res.end(
-        code
-          ? '<h1>Authorization complete! You can close this tab.</h1>'
-          : '<h1>No code received.</h1>',
-      )
-      server.close()
-      if (code) resolve(code)
-    })
-    server.listen(env.SERVER_PORT)
-  })
-  const { tokens } = await oauth2Client.getToken(code)
-  oauth2Client.setCredentials(tokens)
-  saveTokens(tokens)
-  console.log('Authentication complete')
-}
-
-export function setTokens(tokens: any): void {
-  oauth2Client.setCredentials(tokens)
-}
-
-export function getTokens(): any {
-  return oauth2Client.credentials
-}
+import { createReadStream } from 'fs'
+import { getYoutube } from './oauth'
 
 export type VideoInfo = {
   kind: 'youtube#video'
@@ -120,7 +44,7 @@ export type Thumbnail = {
 export async function getVideoInfo(args: {
   video_id: string
 }): Promise<VideoInfo> {
-  await ensureAuthenticate()
+  const youtube = await getYoutube()
   const res = await youtube.videos.list({
     part: ['snippet'],
     id: [args.video_id],
@@ -138,13 +62,13 @@ export async function renameVideo(args: {
   old_title: string
   new_title: string
 }) {
-  await ensureAuthenticate()
   const video = await getVideoInfo({ video_id: args.video_id })
   if (video.snippet.title !== args.old_title) {
     throw new Error(
       `Title mismatch: expected "${args.old_title}", got "${video.snippet.title}"`,
     )
   }
+  const youtube = await getYoutube()
   let result = await youtube.videos.update({
     part: ['snippet'],
     requestBody: {
@@ -183,8 +107,7 @@ export async function addToPlaylist(args: {
     }
   }
 
-  await ensureAuthenticate()
-
+  const youtube = await getYoutube()
   let result = await youtube.playlistItems.insert({
     part: ['snippet'],
     requestBody: {
@@ -247,7 +170,7 @@ export async function getPlaylistItems(args: {
 export async function* streamPlaylistItems(args: {
   playlist_id: string
 }): AsyncGenerator<PlaylistItem[]> {
-  await ensureAuthenticate()
+  const youtube = await getYoutube()
   let nextPageToken: string | undefined
 
   do {
@@ -284,7 +207,7 @@ export async function uploadVideo(args: {
   privacyStatus: 'public' | 'unlisted' | 'private'
   selfDeclaredMadeForKids: boolean
 }): Promise<UploadVideoResponse> {
-  await ensureAuthenticate()
+  const youtube = await getYoutube()
   const stream = createReadStream(args.filePath)
 
   const res = await youtube.videos.insert({
@@ -313,7 +236,7 @@ export async function publishVideo(args: {
   privacyStatus: 'public' | 'unlisted' | 'private'
   selfDeclaredMadeForKids: boolean
 }): Promise<VideoInfo> {
-  await ensureAuthenticate()
+  const youtube = await getYoutube()
   let result = await youtube.videos.update({
     part: ['status'],
     requestBody: {

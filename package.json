@@ -28,6 +28,7 @@
   },
   "dependencies": {
     "dotenv": "^17.4.1",
+    "google-auth-library": "^10.6.2",
     "googleapis": "^171.4.0",
     "populate-env": "^2.4.3"
   }
