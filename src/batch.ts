@@ -3,6 +3,7 @@ import {
   addToPlaylist,
   PlaylistItem,
   publishVideo,
+  renameVideo,
   uploadVideo,
   UploadVideoResponse,
 } from './api'
@@ -110,6 +111,85 @@ export async function batchUploadAndPublish(args: {
         total: upload_items.length,
       })
     }
+  }
+
+  if (!args.timer) {
+    timer.end()
+  }
+}
+
+export type RenameItem = {
+  video_id: string
+  old_title: string
+  new_title: string
+}
+
+export async function scanRenameItems(args: {
+  dir: string
+  old_list: string
+  new_list: string
+  playlist_items: PlaylistItem[]
+}) {
+  let { dir, playlist_items } = args
+
+  function loadList(filename: string) {
+    let file = join(dir, filename)
+    let text = readFileSync(file, 'utf8')
+    return extract_lines(text).map(line => {
+      if (line.endsWith('.mp4')) {
+        return line.slice(0, -4)
+      }
+      if (line.endsWith('.mkv')) {
+        return line.slice(0, -4)
+      }
+      return line
+    })
+  }
+
+  let old_list = loadList(args.old_list)
+  let new_list = loadList(args.new_list)
+
+  if (old_list.length !== new_list.length) {
+    throw new Error('old_list and new_list must have the same length')
+  }
+
+  let to_rename_items: RenameItem[] = []
+  let not_found_items: Omit<RenameItem, 'video_id'>[] = []
+
+  for (let i = 0; i < old_list.length; i++) {
+    let old_title = old_list[i]
+    let new_title = new_list[i]
+    let video = playlist_items.find(item => item.snippet.title === old_title)
+    if (video) {
+      to_rename_items.push({
+        video_id: video.snippet.resourceId.videoId,
+        old_title,
+        new_title,
+      })
+    } else {
+      not_found_items.push({ old_title, new_title })
+    }
+  }
+
+  return { to_rename_items, not_found_items }
+}
+
+export async function batchRename(args: {
+  rename_list: RenameItem[]
+  timer?: Timer
+}) {
+  let { rename_list, timer } = args
+
+  if (timer) {
+    timer.next('rename videos')
+  } else {
+    timer = startTimer('rename videos')
+  }
+  timer.setEstimateProgress(rename_list.length)
+
+  for (let item of rename_list) {
+    await renameVideo(item)
+    timer.tick()
   }
 
   if (!args.timer) {
