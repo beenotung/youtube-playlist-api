@@ -23,6 +23,8 @@ const oauth2Client = new google.auth.OAuth2({
   redirectUri: `http://localhost:${env.SERVER_PORT}`,
 })
 
+const youtube = google.youtube({ version: 'v3', auth: oauth2Client })
+
 // Restore tokens on load
 const savedTokens = loadTokens()
 if (savedTokens) {
@@ -119,7 +121,6 @@ export async function getVideoInfo(args: {
   video_id: string
 }): Promise<VideoInfo> {
   await ensureAuthenticate()
-  const youtube = google.youtube({ version: 'v3', auth: oauth2Client })
   const res = await youtube.videos.list({
     part: ['snippet'],
     id: [args.video_id],
@@ -144,7 +145,6 @@ export async function renameVideo(args: {
       `Title mismatch: expected "${args.old_title}", got "${video.snippet.title}"`,
     )
   }
-  const youtube = google.youtube({ version: 'v3', auth: oauth2Client })
   let result = await youtube.videos.update({
     part: ['snippet'],
     requestBody: {
@@ -184,7 +184,6 @@ export async function addToPlaylist(args: {
   }
 
   await ensureAuthenticate()
-  const youtube = google.youtube({ version: 'v3', auth: oauth2Client })
 
   let result = await youtube.playlistItems.insert({
     part: ['snippet'],
@@ -249,7 +248,6 @@ export async function* streamPlaylistItems(args: {
   playlist_id: string
 }): AsyncGenerator<PlaylistItem[]> {
   await ensureAuthenticate()
-  const youtube = google.youtube({ version: 'v3', auth: oauth2Client })
   let nextPageToken: string | undefined
 
   do {
@@ -287,7 +285,6 @@ export async function uploadVideo(args: {
   selfDeclaredMadeForKids: boolean
 }): Promise<UploadVideoResponse> {
   await ensureAuthenticate()
-  const youtube = google.youtube({ version: 'v3', auth: oauth2Client })
   const stream = createReadStream(args.filePath)
 
   const res = await youtube.videos.insert({
@@ -317,7 +314,6 @@ export async function publishVideo(args: {
   selfDeclaredMadeForKids: boolean
 }): Promise<VideoInfo> {
   await ensureAuthenticate()
-  const youtube = google.youtube({ version: 'v3', auth: oauth2Client })
   let result = await youtube.videos.update({
     part: ['status'],
     requestBody: {
