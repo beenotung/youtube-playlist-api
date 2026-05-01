@@ -27,6 +27,7 @@
     "typescript": "^5.9.3"
   },
   "dependencies": {
+    "@beenotung/tslib": "^24.26.0",
     "dotenv": "^17.4.1",
     "google-auth-library": "^10.6.2",
     "googleapis": "^171.4.0",
