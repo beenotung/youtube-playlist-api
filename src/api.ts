@@ -264,16 +264,16 @@ export async function* streamPlaylistItems(args: {
   } while (nextPageToken)
 }
 
-export type UploadVideoResponse = {
-  kind: 'youtube#video'
-  id: string
-  snippet: {
-    title: string
-    description: string
-  }
+export type UploadVideoResponse = VideoInfo & {
   status: {
+    /** e.g. 'uploaded' */
     uploadStatus: string
+    /** e.g. 'unlisted' */
     privacyStatus: string
+    /** e.g. 'youtube' */
+    license: string
+    embeddable: boolean
+    publicStatsViewable: boolean
   }
 }
 
@@ -313,10 +313,10 @@ export async function publishVideo(args: {
   video_id: string
   privacyStatus: 'public' | 'unlisted' | 'private'
   madeForKids: boolean
-}) {
+}): Promise<VideoInfo> {
   await ensureAuthenticate()
   const youtube = google.youtube({ version: 'v3', auth: oauth2Client })
-  await youtube.videos.update({
+  let result = await youtube.videos.update({
     part: ['status'],
     requestBody: {
       id: args.video_id,
@@ -326,4 +326,5 @@ export async function publishVideo(args: {
       },
     },
   })
+  return result.data as VideoInfo
 }
