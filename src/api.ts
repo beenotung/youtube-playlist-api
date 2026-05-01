@@ -257,10 +257,6 @@ export async function* streamPlaylistItems(args: {
       maxResults: 50,
       pageToken: nextPageToken,
     })
-    writeFileSync(
-      'output/playlist-items-stream.json',
-      JSON.stringify(res.data, null, 2),
-    )
     if (res.data.items?.length) {
       yield res.data.items as PlaylistItem[]
     }
