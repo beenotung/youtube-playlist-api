@@ -30,7 +30,9 @@ if (savedTokens) {
 }
 
 async function ensureAuthenticate(): Promise<void> {
-  if (!oauth2Client.credentials.access_token) {
+  const credentials = oauth2Client.credentials
+  const isExpired = credentials.expiry_date && credentials.expiry_date < Date.now()
+  if (!credentials.access_token || isExpired) {
     await authenticate()
   }
 }
