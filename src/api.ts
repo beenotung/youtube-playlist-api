@@ -1,26 +1,76 @@
+import { google } from 'googleapis'
+import { writeFileSync, readFileSync, mkdirSync } from 'fs'
 import { env } from './env'
 
-const BASE_URL = 'https://www.googleapis.com/youtube/v3'
+mkdirSync('res', { recursive: true })
+const TOKENS_PATH = 'res/google-oauth-token.json'
 
-async function youtubeApi<T>(
-  path: string,
-  options: RequestInit = {},
-): Promise<T> {
-  const url = `${BASE_URL}${path}&key=${env.YOUTUBE_API_KEY}`
-  const res = await fetch(url, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-  })
-  if (!res.ok) {
-    const text = await res.text()
-    throw new Error(
-      `YouTube API error: ${res.status} ${res.statusText}\n${text}`,
-    )
+function loadTokens() {
+  try {
+    return JSON.parse(readFileSync(TOKENS_PATH, 'utf8'))
+  } catch {
+    return undefined
   }
-  return res.json()
+}
+
+function saveTokens(tokens: any) {
+  writeFileSync(TOKENS_PATH, JSON.stringify(tokens, null, 2))
+}
+
+const oauth2Client = new google.auth.OAuth2(
+  env.GOOGLE_OAUTH_CLIENT_ID,
+  env.GOOGLE_OAUTH_CLIENT_SECRET,
+  `http://localhost:${env.SERVER_PORT}`,
+)
+
+// Restore tokens on load
+const savedTokens = loadTokens()
+if (savedTokens) {
+  oauth2Client.setCredentials(savedTokens)
+}
+
+async function ensureAuthenticate(): Promise<void> {
+  if (!oauth2Client.credentials.access_token) {
+    await authenticate()
+  }
+}
+
+export async function authenticate(): Promise<void> {
+  const url = oauth2Client.generateAuthUrl({
+    access_type: 'offline',
+    scope: [
+      'https://www.googleapis.com/auth/youtube',
+      'https://www.googleapis.com/auth/youtube.force-ssl',
+    ],
+  })
+  console.log('Open this URL in your browser:', url)
+  const code = await new Promise<string>(resolve => {
+    const server = require('http').createServer((req: any, res: any) => {
+      const url = new URL(req.url!, `http://localhost:${env.SERVER_PORT}`)
+      const code = url.searchParams.get('code')
+      res.writeHead(200, { 'Content-Type': 'text/html' })
+      res.end(
+        code
+          ? '<h1>Authorization complete! You can close this tab.</h1>'
+          : '<h1>No code received.</h1>',
+      )
+      server.close()
+      if (code) resolve(code)
+    })
+    server.listen(env.SERVER_PORT)
+  })
+  const { tokens } = await oauth2Client.getToken(code)
+  oauth2Client.setCredentials(tokens)
+  saveTokens(tokens)
+  console.log('Authentication complete')
+}
+
+export function setTokens(tokens: any): void {
+  oauth2Client.setCredentials(tokens)
+}
+
+export function getTokens(): any {
+  return oauth2Client.credentials
 }
 
 export type VideoInfo = {
@@ -66,64 +116,74 @@ export type Thumbnail = {
 export async function getVideoInfo(args: {
   video_id: string
 }): Promise<VideoInfo> {
-  const { video_id } = args
-  const data = await youtubeApi<{ items: VideoInfo[] }>(
-    `/videos?part=snippet&id=${video_id}`,
-    { method: 'GET' },
-  )
-  const video = data.items[0]
-  if (!video) throw new Error(`Video ${video_id} not found`)
-  if (!video.snippet.title) {
-    throw new Error(`Bad response from YouTube API, missing video title`)
-  }
-  if (!video.snippet.categoryId) {
-    throw new Error(`Bad response from YouTube API, missing video categoryId`)
-  }
-  return video
+  await ensureAuthenticate()
+  const youtube = google.youtube({ version: 'v3', auth: oauth2Client })
+  const res = await youtube.videos.list({
+    part: ['snippet'],
+    id: [args.video_id],
+  })
+  const video = res.data.items?.[0]
+  if (!video) throw new Error(`Video ${args.video_id} not found`)
+  return video as VideoInfo
 }
 
+/**
+ * if the old_title doesn't match, it will throw an error to prevent mismatch
+ */
 export async function renameVideo(args: {
   video_id: string
   old_title: string
   new_title: string
 }) {
-  const { video_id, old_title, new_title } = args
-  const video = await getVideoInfo({ video_id })
-  if (video.snippet.title !== old_title) {
+  await ensureAuthenticate()
+  const video = await getVideoInfo({ video_id: args.video_id })
+  if (video.snippet.title !== args.old_title) {
     throw new Error(
-      `Title mismatch: expected "${old_title}", got "${video.snippet.title}"`,
+      `Title mismatch: expected "${args.old_title}", got "${video.snippet.title}"`,
     )
   }
-  return await youtubeApi(`/videos?part=snippet`, {
-    method: 'PUT',
-    body: JSON.stringify({
-      id: video_id,
+  const youtube = google.youtube({ version: 'v3', auth: oauth2Client })
+  let result = await youtube.videos.update({
+    part: ['snippet'],
+    requestBody: {
+      id: args.video_id,
       snippet: {
-        title: new_title,
+        title: args.new_title,
         categoryId: video.snippet.categoryId,
       },
-    }),
+    },
   })
+  return result.data as VideoInfo
 }
 
 export async function addToPlaylist(args: {
   video_id: string
   playlist_id: string
 }) {
-  const { video_id, playlist_id } = args
-  return await youtubeApi<{ items: { id: string }[] }>(
-    `/playlistItems?part=snippet`,
-    {
-      method: 'POST',
-      body: JSON.stringify({
-        snippet: {
-          playlistId: playlist_id,
-          resourceId: {
-            videoId: video_id,
-            kind: 'youtube#video',
-          },
+  await ensureAuthenticate()
+  const youtube = google.youtube({ version: 'v3', auth: oauth2Client })
+  await youtube.playlistItems.insert({
+    part: ['snippet'],
+    requestBody: {
+      snippet: {
+        playlistId: args.playlist_id,
+        resourceId: {
+          videoId: args.video_id,
+          kind: 'youtube#video',
         },
-      }),
+      },
     },
-  )
+  })
+}
+
+/**
+ * check if
+ */
+export async function addMultipleToPlaylist(args: {
+  video_ids: string[]
+  playlist_id: string
+}) {
+  for (const video_id of args.video_ids) {
+    await addToPlaylist({ video_id, playlist_id: args.playlist_id })
+  }
 }
