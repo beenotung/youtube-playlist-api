@@ -1,5 +1,5 @@
 import { google } from 'googleapis'
-import { writeFileSync, readFileSync, mkdirSync } from 'fs'
+import { writeFileSync, readFileSync, mkdirSync, createReadStream } from 'fs'
 import { env } from './env'
 
 mkdirSync('res', { recursive: true })
@@ -266,4 +266,68 @@ export async function* streamPlaylistItems(args: {
     }
     nextPageToken = res.data.nextPageToken ?? undefined
   } while (nextPageToken)
+}
+
+export type UploadVideoResponse = {
+  kind: 'youtube#video'
+  id: string
+  snippet: {
+    title: string
+    description: string
+  }
+  status: {
+    uploadStatus: string
+    privacyStatus: string
+  }
+}
+
+export async function uploadVideo(args: {
+  filePath: string
+  title: string
+  description: string
+  privacyStatus: 'public' | 'unlisted' | 'private'
+  madeForKids: boolean
+}): Promise<UploadVideoResponse> {
+  await ensureAuthenticate()
+  const youtube = google.youtube({ version: 'v3', auth: oauth2Client })
+  const stream = createReadStream(args.filePath)
+
+  const res = await youtube.videos.insert({
+    part: ['snippet', 'status'],
+    requestBody: {
+      snippet: {
+        title: args.title,
+        description: args.description,
+      },
+      status: {
+        privacyStatus: args.privacyStatus,
+        madeForKids: args.madeForKids,
+      },
+    },
+    media: {
+      mimeType: 'video/*',
+      body: stream,
+    },
+  })
+
+  return res.data as UploadVideoResponse
+}
+
+export async function publishVideo(args: {
+  video_id: string
+  privacyStatus: 'public' | 'unlisted' | 'private'
+  madeForKids: boolean
+}) {
+  await ensureAuthenticate()
+  const youtube = google.youtube({ version: 'v3', auth: oauth2Client })
+  await youtube.videos.update({
+    part: ['status'],
+    requestBody: {
+      id: args.video_id,
+      status: {
+        privacyStatus: args.privacyStatus,
+        madeForKids: args.madeForKids,
+      },
+    },
+  })
 }
