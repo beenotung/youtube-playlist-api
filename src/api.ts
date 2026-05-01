@@ -201,14 +201,14 @@ export type UploadVideoResponse = VideoInfo & {
 }
 
 export async function uploadVideo(args: {
-  filePath: string
+  file: string
   title: string
   description: string
   privacyStatus: 'public' | 'unlisted' | 'private'
   selfDeclaredMadeForKids: boolean
 }): Promise<UploadVideoResponse> {
   const youtube = await getYoutube()
-  const stream = createReadStream(args.filePath)
+  const stream = createReadStream(args.file)
 
   const res = await youtube.videos.insert({
     part: ['snippet', 'status'],
