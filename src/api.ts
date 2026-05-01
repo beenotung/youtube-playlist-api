@@ -282,7 +282,7 @@ export async function uploadVideo(args: {
   title: string
   description: string
   privacyStatus: 'public' | 'unlisted' | 'private'
-  madeForKids: boolean
+  selfDeclaredMadeForKids: boolean
 }): Promise<UploadVideoResponse> {
   await ensureAuthenticate()
   const youtube = google.youtube({ version: 'v3', auth: oauth2Client })
@@ -297,7 +297,7 @@ export async function uploadVideo(args: {
       },
       status: {
         privacyStatus: args.privacyStatus,
-        madeForKids: args.madeForKids,
+        selfDeclaredMadeForKids: args.selfDeclaredMadeForKids,
       },
     },
     media: {
@@ -312,7 +312,7 @@ export async function uploadVideo(args: {
 export async function publishVideo(args: {
   video_id: string
   privacyStatus: 'public' | 'unlisted' | 'private'
-  madeForKids: boolean
+  selfDeclaredMadeForKids: boolean
 }): Promise<VideoInfo> {
   await ensureAuthenticate()
   const youtube = google.youtube({ version: 'v3', auth: oauth2Client })
@@ -322,7 +322,7 @@ export async function publishVideo(args: {
       id: args.video_id,
       status: {
         privacyStatus: args.privacyStatus,
-        madeForKids: args.madeForKids,
+        selfDeclaredMadeForKids: args.selfDeclaredMadeForKids,
       },
     },
   })
