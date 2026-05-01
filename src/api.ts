@@ -159,10 +159,32 @@ export async function renameVideo(args: {
 export async function addToPlaylist(args: {
   video_id: string
   playlist_id: string
-}) {
+  /**
+   * - if present, will skip adding the video if it already exists, and it will be updated in-place
+   * - if 'skip', will add the video unconditionally
+   */
+  playlist_items: PlaylistItem[] | 'skip'
+}): Promise<{
+  added_item: PlaylistItem
+  status: 'existing' | 'newly_added'
+}> {
+  let playlist_items = args.playlist_items
+  if (playlist_items !== 'skip') {
+    let existing_item = playlist_items.find(
+      item => item.snippet.resourceId.videoId === args.video_id,
+    )
+    if (existing_item) {
+      return {
+        added_item: existing_item,
+        status: 'existing',
+      }
+    }
+  }
+
   await ensureAuthenticate()
   const youtube = google.youtube({ version: 'v3', auth: oauth2Client })
-  await youtube.playlistItems.insert({
+
+  let result = await youtube.playlistItems.insert({
     part: ['snippet'],
     requestBody: {
       snippet: {
@@ -174,16 +196,74 @@ export async function addToPlaylist(args: {
       },
     },
   })
+
+  if (playlist_items !== 'skip') {
+    playlist_items.push(result.data as PlaylistItem)
+  }
+
+  return {
+    added_item: result.data as PlaylistItem,
+    status: 'newly_added',
+  }
 }
 
-/**
- * check if
- */
-export async function addMultipleToPlaylist(args: {
-  video_ids: string[]
-  playlist_id: string
-}) {
-  for (const video_id of args.video_ids) {
-    await addToPlaylist({ video_id, playlist_id: args.playlist_id })
+export type PlaylistItem = {
+  kind: 'youtube#playlistItem'
+  etag: string
+  id: string
+  snippet: {
+    publishedAt: string
+    channelId: string
+    title: string
+    description: string
+    thumbnails: {
+      default: Thumbnail
+      medium: Thumbnail
+      high: Thumbnail
+      standard: Thumbnail
+      maxres: Thumbnail
+    }
+    channelTitle: string
+    playlistId: string
+    position: number
+    resourceId: {
+      kind: string
+      videoId: string
+    }
   }
+}
+
+export async function getPlaylistItems(args: {
+  playlist_id: string
+}): Promise<PlaylistItem[]> {
+  const all_items: PlaylistItem[] = []
+  for await (const batch_items of streamPlaylistItems(args)) {
+    all_items.push(...batch_items)
+  }
+  return all_items
+}
+
+export async function* streamPlaylistItems(args: {
+  playlist_id: string
+}): AsyncGenerator<PlaylistItem[]> {
+  await ensureAuthenticate()
+  const youtube = google.youtube({ version: 'v3', auth: oauth2Client })
+  let nextPageToken: string | undefined
+
+  do {
+    const res = await youtube.playlistItems.list({
+      part: ['snippet'],
+      playlistId: args.playlist_id,
+      maxResults: 50,
+      pageToken: nextPageToken,
+    })
+    writeFileSync(
+      'output/playlist-items-stream.json',
+      JSON.stringify(res.data, null, 2),
+    )
+    if (res.data.items?.length) {
+      yield res.data.items as PlaylistItem[]
+    }
+    nextPageToken = res.data.nextPageToken ?? undefined
+  } while (nextPageToken)
 }
