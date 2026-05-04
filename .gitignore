@@ -11,3 +11,4 @@ dist/
 Thumbs.db
 res/
 output/
+scripts/cli.ts
