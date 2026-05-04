@@ -44,5 +44,13 @@
     "google-auth-library": "^10.6.2",
     "googleapis": "^171.4.0",
     "populate-env": "^2.4.3"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/beenotung/youtube-playlist-api.git"
+  },
+  "bugs": {
+    "url": "https://github.com/beenotung/youtube-playlist-api/issues"
+  },
+  "homepage": "https://github.com/beenotung/youtube-playlist-api#readme"
 }
