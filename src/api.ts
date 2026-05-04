@@ -33,6 +33,15 @@ export type VideoInfo = {
     // e.g. 'zh-HK'
     defaultAudioLanguage: string
   }
+  status?: {
+    uploadStatus: string
+    privacyStatus: string
+    license: string
+    embeddable: boolean
+    publicStatsViewable: boolean
+    selfDeclaredMadeForKids: boolean
+    madeForKids: boolean
+  }
 }
 
 export type Thumbnail = {
@@ -46,7 +55,7 @@ export async function getVideoInfo(args: {
 }): Promise<VideoInfo> {
   const youtube = await getYoutube()
   const res = await youtube.videos.list({
-    part: ['snippet'],
+    part: ['snippet', 'status'],
     id: [args.video_id],
   })
   const video = res.data.items?.[0]
