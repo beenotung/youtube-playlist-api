@@ -1,6 +1,6 @@
 {
   "name": "youtube-playlist-api",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "commonjs",
   "description": "TypeScript helpers for YouTube Data API v3: OAuth2, playlist management, video uploads and metadata, batch operations",
   "keywords": [
