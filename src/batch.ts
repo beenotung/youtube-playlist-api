@@ -1,14 +1,17 @@
 import { startTimer, Timer } from '@beenotung/tslib/timer'
 import {
   addToPlaylist,
+  getVideoInfo,
   PlaylistItem,
   publishVideo,
   renameVideo,
+  updateVideoInfo,
   uploadVideo,
   UploadVideoResponse,
+  VideoInfo,
 } from './api'
 import { join } from 'path'
-import { readFileSync } from 'fs'
+import { readFileSync, writeFileSync } from 'fs'
 import { extract_lines } from '@beenotung/tslib/string'
 
 export function scanUploadItems(args: {
@@ -76,9 +79,9 @@ export async function batchUploadAndPublish(args: {
   } = args
 
   if (timer) {
-    timer.next('upload videos')
+    timer.next('upload and publish videos')
   } else {
-    timer = startTimer('upload videos')
+    timer = startTimer('upload and publish videos')
   }
 
   timer.setEstimateProgress(upload_items.length)
@@ -109,6 +112,80 @@ export async function batchUploadAndPublish(args: {
         upload_result,
         index: i,
         total: upload_items.length,
+      })
+    }
+  }
+
+  if (!args.timer) {
+    timer.end()
+  }
+}
+
+export type PublishItem = {
+  video_id: string
+  title: string
+  description: string
+}
+
+/**
+ * similar to batchUploadAndPublish, but for videos that are already uploaded (e.g. in the Studio Web UI manually (to save API quota))
+ */
+export async function batchPublish(args: {
+  playlist_id: string
+  playlist_items: PlaylistItem[] | 'skip'
+  publish_items: PublishItem[]
+  privacyStatus: 'public' | 'unlisted' | 'private'
+  selfDeclaredMadeForKids: boolean
+  timer?: Timer
+  on_progress?: (args: {
+    // video_info: VideoInfo
+    index: number
+    total: number
+  }) => Promise<void>
+}) {
+  let {
+    playlist_id,
+    publish_items,
+    playlist_items,
+    privacyStatus,
+    selfDeclaredMadeForKids,
+    timer,
+    on_progress,
+  } = args
+
+  if (timer) {
+    timer.next('publish uploaded videos')
+  } else {
+    timer = startTimer('publish uploaded videos')
+  }
+
+  timer.setEstimateProgress(publish_items.length)
+  for (let i = 0; i < publish_items.length; i++) {
+    let item = publish_items[i]
+    let video_id = item.video_id
+    let video_info = await getVideoInfo({ video_id })
+    await updateVideoInfo({
+      video_id,
+      title: item.title,
+      description: item.description,
+      categoryId: video_info.snippet.categoryId,
+    })
+    await addToPlaylist({
+      playlist_id,
+      video_id,
+      playlist_items,
+    })
+    await publishVideo({
+      video_id,
+      privacyStatus,
+      selfDeclaredMadeForKids,
+    })
+    timer.tick()
+    if (on_progress) {
+      await on_progress({
+        // video_info,
+        index: i,
+        total: publish_items.length,
       })
     }
   }
