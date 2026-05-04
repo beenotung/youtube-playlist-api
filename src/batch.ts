@@ -138,7 +138,7 @@ export async function batchPublish(args: {
   selfDeclaredMadeForKids: boolean
   timer?: Timer
   on_progress?: (args: {
-    // video_info: VideoInfo
+    video_info: VideoInfo
     index: number
     total: number
   }) => Promise<void>
@@ -183,7 +183,7 @@ export async function batchPublish(args: {
     timer.tick()
     if (on_progress) {
       await on_progress({
-        // video_info,
+        video_info,
         index: i,
         total: publish_items.length,
       })
