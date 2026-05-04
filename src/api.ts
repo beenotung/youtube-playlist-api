@@ -70,21 +70,36 @@ export async function renameVideo(args: {
   video_id: string
   old_title: string
   new_title: string
-}) {
+}): Promise<VideoInfo> {
   const video = await getVideoInfo({ video_id: args.video_id })
   if (video.snippet.title !== args.old_title) {
     throw new Error(
       `Title mismatch: expected "${args.old_title}", got "${video.snippet.title}"`,
     )
   }
-  const youtube = await getYoutube()
+  return await updateVideoInfo({
+    video_id: args.video_id,
+    title: args.new_title,
+    description: video.snippet.description,
+    categoryId: video.snippet.categoryId,
+  })
+}
+
+export async function updateVideoInfo(args: {
+  video_id: string
+  title: string
+  description: string
+  categoryId: string
+}): Promise<VideoInfo> {
+  let youtube = await getYoutube()
   let result = await youtube.videos.update({
     part: ['snippet'],
     requestBody: {
       id: args.video_id,
       snippet: {
-        title: args.new_title,
-        categoryId: video.snippet.categoryId,
+        title: args.title,
+        description: args.description,
+        categoryId: args.categoryId,
       },
     },
   })
