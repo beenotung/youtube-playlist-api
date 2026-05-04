@@ -187,6 +187,20 @@ export async function* streamPlaylistItems(args: {
   } while (nextPageToken)
 }
 
+export async function getMyUploadPlaylistId(): Promise<string> {
+  const youtube = await getYoutube()
+  const channelRes = await youtube.channels.list({
+    part: ['contentDetails'],
+    mine: true,
+  })
+  const uploadPlaylistId =
+    channelRes.data.items?.[0]?.contentDetails?.relatedPlaylists?.uploads
+  if (!uploadPlaylistId) {
+    throw new Error('Upload playlist not found')
+  }
+  return uploadPlaylistId
+}
+
 export type UploadVideoResponse = VideoInfo & {
   status: {
     /** e.g. 'uploaded' */
