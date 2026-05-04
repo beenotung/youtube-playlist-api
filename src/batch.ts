@@ -20,8 +20,10 @@ export function scanUploadItems(args: {
   name_list?: string
   /** e.g. 'list-title.txt' */
   title_list?: string
+  /** File extension to append, default '.mp4' */
+  ext?: string
 }) {
-  let { dir } = args
+  let { dir, ext = '.mp4' } = args
 
   function loadList(filename: string) {
     let file = join(dir, filename)
@@ -41,7 +43,7 @@ export function scanUploadItems(args: {
   for (let i = 0; i < name_list.length; i++) {
     let name = name_list[i]
     let title = title_list[i]
-    let file = join(dir, name + '.mp4')
+    let file = join(dir, name + ext)
     items.push({ file, title, description: '' })
   }
 
